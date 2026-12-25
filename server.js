@@ -4,11 +4,16 @@ const port = Number(process.env.PORT || 3000);
 createServer(async (req, res) => {
   const path = req.url.split("?")[0];
   const file = path === "/" ? "index.html" : path.slice(1);
-  if (/^[a-z]+\.(html|js)$/.test(file)) {
+  const asset = /^assets\/[a-z]+\.webp$/.test(file);
+  if (asset || /^[a-z]+\.(html|js)$/.test(file)) {
     try {
       const data = await readFile(new URL("./public/" + file, import.meta.url));
       res.writeHead(200, {
-        "Content-Type": file.endsWith(".js") ? "text/javascript" : "text/html",
+        "Content-Type": asset
+          ? "image/webp"
+          : file.endsWith(".js")
+            ? "text/javascript"
+            : "text/html",
         "Cache-Control": "no-store",
       });
       return res.end(data);

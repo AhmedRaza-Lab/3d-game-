@@ -1,6 +1,6 @@
 {
   "name": "mower-rush",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "First-person mower rally in a software-rendered countryside",
   "type": "module",
   "private": true,

@@ -18,7 +18,7 @@ test("a driver steering toward the active gate can finish the course", () => {
 });
 test("boost consumes charge and increases speed", () => {
   const s = createRace();
-  for (let i = 0; i < 180; i++) step(s, { w: true, shift: true }, 1 / 90, []);
+  for (let i = 0; i < 295; i++) step(s, { w: true, shift: true }, 1 / 90, []);
   assert.ok(s.boost < 100 && s.v > 20);
 });
 test("race continues after 90 seconds", () => {

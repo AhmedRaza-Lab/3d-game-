@@ -1,4 +1,4 @@
-import { route, distance, ramps } from "./race.js";
+import { route, distance, ramps, course } from "./race.js";
 const { sin, cos, PI, floor } = Math;
 let seed = 476;
 const random = () =>
@@ -30,226 +30,175 @@ export function ellipse(c, x, y, w, h, color) {
 }
 export const objects = [],
   solids = [];
-function add(x, z, image, w, h, r = 0) {
-  const o = { x, z, image, w, h, r };
+function add(x, z, image, w, h, r = 0, raceOnly = false) {
+  if (r && distance(x, z) < 8 + r) return;
+  const o = {
+    x,
+    z,
+    image,
+    w,
+    h,
+    r,
+    raceOnly: raceOnly || image === barn || image === bale || image === fans,
+  };
   objects.push(o);
   if (r) solids.push(o);
 }
-const trees = Array.from({ length: 7 }, (_, variant) =>
-  surface(400, 480, (c) => {
-    shape(
-      c,
-      "#44321e",
-      173,
-      480,
-      193,
-      411,
-      198,
-      127,
-      210,
-      149,
-      215,
-      420,
-      232,
-      480,
-    );
-    shape(c, "#916340", 175, 480, 194, 411, 198, 169, 202, 419, 192, 480);
-    let tips = [];
-    function branch(x, y, len, angle, depth) {
-      const a = x + len * sin(angle),
-        b = y - len * cos(angle);
-      c.strokeStyle = depth > 2 ? "#372b21" : "#645333";
-      c.lineWidth = depth * 1.8;
+
+export function sprite(image, x, y, w, h) {
+  return surface(w, h, (c) => c.drawImage(image, x, y, w, h, 0, 0, w, h));
+}
+const names = ["country", "dash", "sky", "racer", "dirt", "crowd"];
+const [country, dashboard, sky, racers, dirt, fans] = await Promise.all(
+  names.map(async (name) => {
+    const image = new Image();
+    image.src = "./assets/" + name + ".webp";
+    await image.decode();
+    return image;
+  }),
+);
+export { dashboard, racers };
+const trees = [
+  sprite(country, 0, 5, 550, 490),
+  sprite(country, 584, 0, 365, 505),
+  sprite(country, 1012, 0, 524, 506),
+];
+const barn = sprite(country, 0, 568, 538, 382),
+  bale = sprite(country, 539, 581, 437, 387),
+  grass = sprite(country, 980, 551, 556, 411);
+
+export const density = 2048 / course.size;
+// Scatter fields along the route rather than filling unused square kilometres.
+for (let n = 1; n < route.length; n++) {
+  const [a, b] = route[n - 1],
+    [x, z] = route[n];
+  const len = Math.hypot(x - a, z - b),
+    dx = (x - a) / len,
+    dz = (z - b) / len;
+  for (let i = 0; i < len * 1.08; i++) {
+    const d = random() * len,
+      side = (random() < 0.5 ? -1 : 1) * (12 + random() ** 1.8 * 92);
+    const px = a + dx * d + dz * side,
+      pz = b + dz * d - dx * side;
+    if (px < 3 || pz < 3 || px > course.size - 3 || pz > course.size - 3)
+      continue;
+    const dist = distance(px, pz);
+    if (dist < 11) continue;
+    if (dist > 32 && i % 73 === 0) add(px, pz, barn, 25, 15, 12);
+    else if (dist > 16 && i % 3 === 0) {
+      const type =
+        random() < 0.52
+          ? course.size === 512
+            ? 0
+            : course.size === 1024
+              ? 1
+              : 2
+          : Math.floor(random() * 3);
+      let h = 7 + random() * 11;
+      add(px, pz, trees[type], h * [1.14, 0.65, 1][type], h, 1.65);
+    } else if (dist < 18 && i % 7 === 0) add(px, pz, bale, 1.95, 1.68, 1.5);
+    else if (dist < 37)
+      add(px, pz, grass, 1.2 + random() * 1.4, 0.7 + random() * 0.6);
+  }
+}
+for (let x of [235, 275])
+  for (let z = 81; z < 136; z += 15) add(x, z, trees[z % 3], 13, 13, 1.65);
+for (let i = 0; i < 25; i++)
+  add(i % 2 ? 246 : 266, 79 + i * 2.4, bale, 1.85, 1.55, 1.4);
+
+// A wooded edge frames the drive. Keep the roads open across every course.
+for (let i = 0; i < course.size; i += 7) {
+  for (const j of [4, course.size - 4]) {
+    for (const [x, z] of [
+      [i, j],
+      [j, i],
+    ])
+      add(x, z, trees[2], 14, 14 + random() * 7, 1.5);
+  }
+}
+// Denser undergrowth and clearings beyond the racing line.
+for (let i = 0; i < course.size * 2; i++) {
+  const x = random() * course.size,
+    z = random() * course.size;
+  if (distance(x, z) < 13) continue;
+  if (i % 4 === 0) add(x, z, trees[i % 3], 11, 13, 1.6);
+  else add(x, z, grass, 2.7, 1.5);
+}
+// Low clumps of meadow flowers along the verge.
+const flowers = Array.from({ length: 5 }, (_, i) =>
+  surface(146, 64, (c) => {
+    for (let j = 0; j < 105; j++) {
+      const x = random() * 142,
+        y = 10 + random() * 49;
+      c.strokeStyle = ["#6a6c33", "#6e642c", "#ad9e65", "#443f22"][j % 4];
       c.beginPath();
-      c.moveTo(x, y);
-      c.lineTo(a, b);
+      c.moveTo(x, 64);
+      c.lineTo(x + 3, y);
       c.stroke();
-      if (depth === 1) {
-        tips.push([a, b]);
-        return;
-      }
-      for (let j = -1; j <= 1; j++)
-        branch(
-          a,
-          b,
-          len * (0.53 + random() * 0.27),
-          angle + j * (0.42 + random() * 0.62),
-          depth - 1,
-        );
-    }
-    branch(204, 388, 121, 0, 5);
-    tips.sort((a, b) => b[1] - a[1]);
-    const palette =
-      variant === 1
-        ? ["#532e16", "#904820", "#c3691e", "#e6981e", "#ffce48"]
-        : ["#192d19", "#283f1c", "#476021", "#66812a", "#9ca738"];
-    for (let [x, y] of tips) {
-      for (let i = 0; i < 210; i++) {
-        const t = random() * PI * 2,
-          r = 35 * Math.sqrt(random()),
-          u = r * cos(t),
-          v = r * sin(t);
-        const k = Math.max(
-          0,
-          Math.min(4, floor(1.8 - v / 20 - u / 40 + random() * 1.7 - y / 145)),
-        );
+      if (j % 3 === 0)
         ellipse(
           c,
-          x + u,
-          y + v,
-          2 + random() * 7,
-          2 + random() * 5,
-          palette[k],
+          x + 3,
+          y,
+          random() * 2 + 0.4,
+          random() + 0.6,
+          ["#e7c270", "#e1ddd2", "#c99949", "#ffd890", "#ede4ce"][i],
         );
-      }
     }
   }),
 );
-const bale = surface(240, 180, (c) => {
-  c.fillStyle = gradient(c, 0, 8, 0, 172, "#fbda7b", "#ae7435", "#684420");
-  c.fillRect(76, 0, 90, 180);
-  ellipse(c, 166, 90, 73, 90, "#855126");
-  ellipse(c, 76, 90, 76, 90, "#dfa348");
-  for (let i = 0; i < 8000; i++) {
-    let a = random() * 6.28,
-      r = random() * 75;
-    c.fillStyle = random() < 0.5 ? "#54321f48" : "#fff1aa68";
-    c.fillRect(76 + cos(a) * r, 90 + sin(a) * r * 1.18, 3, 2);
-    c.fillRect(156 + random() * 37, random() * 180, 6, 1);
-  }
-});
-const barn = surface(600, 390, (c) => {
-  c.fillStyle = "#892f28";
-  c.fillRect(14, 132, 572, 258);
-  shape(c, "#b54531", 14, 132, 300, 10, 586, 132);
-  for (let i = 20; i < 582; i += 13) {
-    c.fillStyle = "#52191377";
-    c.fillRect(i, 135, 3, 255);
-  }
-  shape(c, "#322f2b", 0, 135, 300, 0, 600, 135, 600, 154, 300, 23, 0, 154);
-  c.fillStyle = "#e7dcc3";
-  c.fillRect(180, 175, 240, 215);
-  c.fillStyle = "#331f1c";
-  c.fillRect(193, 189, 214, 201);
-  for (let x of [50, 470, 260]) {
-    c.fillStyle = "#fff1d8";
-    c.fillRect(x, x === 260 ? 65 : 195, 80, 76);
-    for (let j = 0; j < 4; j++) {
-      c.fillStyle = "#27333a";
-      c.fillRect(
-        x + 6 + (j % 2) * 36,
-        (x === 260 ? 71 : 201) + floor(j / 2) * 34,
-        32,
-        30,
-      );
+for (let i = 1; i < route.length; i++) {
+  const [a, b] = route[i - 1],
+    [x, z] = route[i];
+  const len = Math.hypot(x - a, z - b),
+    dx = (x - a) / len,
+    dz = (z - b) / len;
+  for (let m = 0; m < 16; m++) {
+    const d = len * random(),
+      side = random() < 0.5 ? -1 : 1;
+    for (let j = 0; j < 5; j++) {
+      const k = d + random() * 8,
+        l = side * (9 + random() * 3.5);
+      const px = a + dx * k + dz * l,
+        pz = b + dz * k - dx * l;
+      if (distance(px, pz) > 8.7)
+        add(px, pz, flowers[i % 5], 1.8, 0.45 + random() * 0.35);
     }
   }
-});
-const grass = Array.from({ length: 5 }, () =>
-  surface(112, 60, (c) => {
-    for (let j = 0; j < 110; j++) {
-      const x = random() * 96 + 8;
-      shape(
-        c,
-        ["#52661d", "#829126", "#b6b337", "#788722"][j % 4],
-        x,
-        60,
-        x + random() * 17 - 8,
-        random() * 42,
-        x + 4,
-        60,
-      );
-    }
-  }),
-);
-for (let i = 0; i < 1500; i++) {
-  let x = random() * 512,
-    z = random() * 512,
-    d = distance(x, z);
-  if (d < 15) continue;
-  if (i < 510) {
-    let h = 7 + random() * 10;
-    add(x, z, trees[i % 7], h * 0.88, h, 1.65);
-  } else if (i < 610) add(x, z, bale, 2.6, 2, 1.9);
-  else if (d < 40) add(x, z, grass[i % 5], 1.2, 0.59);
 }
-for (let i = 0; i < 2000; i++) {
-  let x = random() * 512,
-    z = random() * 512;
-  if (distance(x, z) < 11) continue;
-  add(x, z, grass[i % 5], 1.5, 0.67);
-}
-for (let [x, z] of [
-  [224, 172],
-  [370, 341],
-  [119, 205],
-  [190, 470],
-  [324, 82],
-])
-  add(x, z, barn, 28, 18, 12);
-for (let x of [235, 275])
-  for (let z = 81; z < 154; z += 15) add(x, z, trees[z % 7], 11, 13, 1.65);
-for (let i = 0; i < 25; i++)
-  add(i % 2 ? 246 : 266, 79 + i * 2.4, bale, 2.7, 2, 1.6);
-export const panorama = surface(4096, 640, (c, w, h) => {
-  c.fillStyle = gradient(c, 0, 0, 0, 480, "#25679d", "#66b6de", "#f8f3d8");
-  c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 54; i++) {
-    let x = random() * w,
-      y = 165 + random() * 234;
-    for (let j = 0; j < 58; j++) {
-      let px = (x + random() * 260) % w,
-        py = y - random() * 41,
-        r = 15 + random() * 55,
-        t = random() * 21;
-      ellipse(c, px, py, r, t, "#fff9eb20");
-      if (px < 80 || px > w - 80)
-        ellipse(c, px < w / 2 ? px + w : px - w, py, r, t, "#fff9eb20");
-    }
-  }
-  for (let j = 0; j < 4; j++)
-    for (let i = 0; i < w; i++) {
-      let u = (i * 2 * PI) / w;
-      c.fillStyle = ["#97b3b5", "#79969b", "#547779", "#405e49"][j];
-      c.fillRect(
-        i,
-        408 +
-          j * 22 +
-          (28 * sin(8 * u + j) +
-            13 * sin(u * 19 - j) +
-            8 * cos(41 * u + j) +
-            4 * sin(97 * u) +
-            random() * 6) *
-            (1 - j * 0.16),
-        1,
-        240,
-      );
-    }
+// Mirror the far landscape at the seams so a complete turn is continuous.
+export const panorama = surface(sky.width * 2, sky.height, (c) => {
+  c.drawImage(sky, 0, 0);
+  c.translate(2 * sky.width, 0);
+  c.scale(-1, 1);
+  c.drawImage(sky, 0, 0);
 });
+// Gravel detail is sampled in world space separately from the 25 cm color map.
+const gravel = surface(512, 512, (c) => c.drawImage(dirt, 0, 0, 512, 512))
+  .getContext("2d")
+  .getImageData(0, 0, 512, 512).data;
+export const detail = new Int8Array(512 * 512);
+let mean = 0;
+for (let i = 0; i < detail.length; i++)
+  mean += gravel[i * 4 + 1] / detail.length;
+for (let i = 0; i < detail.length; i++)
+  detail[i] = Math.max(-65, Math.min(65, (gravel[i * 4 + 1] - mean) * 1.45));
 const size = 2048;
-export const texture = surface(size, size, (c) => {
-  c.fillStyle = "#899337";
+const texture = surface(size, size, (c) => {
+  c.fillStyle = "#82784d";
   c.fillRect(0, 0, size, size);
-  for (let i = 0; i < 45000; i++)
+  for (let i = 0; i < 40000; i++)
     ellipse(
       c,
       random() * size,
       random() * size,
       random() * 24,
       random() * 22,
-      random() > 0.5 ? "#344b121c" : "#ffdd471c",
+      random() > 0.5 ? "#27331632" : "#bd994e26",
     );
-  c.scale(4, 4);
+  c.scale(density, density);
   c.lineJoin = "round";
-  for (let [width, color] of [
-    [18, "#a49b47"],
-    [17, "#ba995b"],
-    [15, "#c3a06e"],
-    [12, "#d4b57c"],
-    [8, "#b18d5e"],
-    [6, "#ceb078"],
-    [2, "#baa46a"],
-  ]) {
+  function path(width, color) {
     c.beginPath();
     for (let [x, z] of route) c.lineTo(x, z);
     c.closePath();
@@ -257,11 +206,65 @@ export const texture = surface(size, size, (c) => {
     c.lineWidth = width;
     c.stroke();
   }
-  for (let o of solids)
-    ellipse(c, o.x + o.h * 0.28, o.z, o.h * 0.55, o.h * 0.22, "#201f1045");
+  path(19, "#897450");
+  path(17, "#a58a68");
+  path(16, "#ae9270");
+  // Irregular, overlapping wheel paths and loose material on the shoulders.
+  for (let n = 1; n < route.length; n++) {
+    const [a, b] = route[n - 1],
+      [x, z] = route[n];
+    const yaw = Math.atan2(x - a, z - b),
+      len = Math.hypot(x - a, z - b);
+    c.save();
+    c.translate(a, b);
+    c.rotate(-yaw);
+    for (let i = 0; i < 55; i++) {
+      const center = (random() - 0.5) * 14;
+      const shift = (random() - 0.5) * 2;
+      for (let offset of [-0.66, 0.66]) {
+        c.strokeStyle = random() < 0.7 ? "#4f34180f" : "#ffe2ab0c";
+        c.lineWidth = 0.09 + random() * 0.36;
+        c.beginPath();
+        c.moveTo(center + offset, 0);
+        c.bezierCurveTo(
+          center + offset + shift,
+          len * 0.35,
+          center + offset - shift,
+          len * 0.7,
+          center + offset,
+          len,
+        );
+        c.stroke();
+      }
+    }
+    for (let i = 0; i < 500; i++) {
+      const at = random() * len;
+      ellipse(
+        c,
+        (random() < 0.5 ? 1 : -1) * (8.4 + random() * 1.9),
+        at,
+        random() * 0.92,
+        random() * 2,
+        "#64513021",
+      );
+    }
+    c.restore();
+  }
+  for (let o of solids) {
+    if (o.raceOnly) continue;
+    ellipse(
+      c,
+      o.x - o.h * 0.21,
+      o.z + o.h * 0.13,
+      o.h * 0.52,
+      o.h * 0.19,
+      "#211b123c",
+    );
+    ellipse(c, o.x, o.z, o.w * 0.42, o.w * 0.15, "#130f0940");
+  }
   const pixels = c.getImageData(0, 0, size, size);
   for (let i = 0; i < pixels.data.length; i += 4) {
-    let noise = (random() - 0.5) * 28;
+    const noise = (random() - 0.5) * 24;
     for (let j = 0; j < 3; j++) pixels.data[i + j] += noise;
   }
   c.putImageData(pixels, 0, 0);
@@ -269,141 +272,63 @@ export const texture = surface(size, size, (c) => {
 export const ground = new Uint32Array(
   texture.getContext("2d").getImageData(0, 0, size, size).data.buffer,
 );
-const ramp = surface(440, 95, (c) => {
-  shape(c, "#352b25", 0, 95, 28, 0, 412, 0, 440, 95);
-  for (let j = 0; j < 3; j++)
+const ramp = surface(540, 80, (c) => {
+  for (let j = 0; j < 13; j++) {
+    const d = j * 6;
     shape(
       c,
-      "#fbd524",
-      22,
-      32 * j + 31,
-      220,
-      32 * j,
-      418,
-      32 * j + 31,
-      320,
-      32 * j + 31,
-      220,
-      32 * j + 16,
-      120,
-      32 * j + 31,
+      j % 2 ? "#76543a" : "#65462f",
+      32 - d * 0.42,
+      d,
+      508 + d * 0.42,
+      d,
+      511 + d * 0.42,
+      d + 6,
+      29 - d * 0.42,
+      d + 6,
     );
+  }
+  for (let x of [24, 516])
+    for (let i = 0; i < 6; i++)
+      ellipse(c, x, i * 13, 7, 6, i % 2 ? "#e59a4d" : "#26221d");
 });
-for (let r of ramps) add(r.x, r.z, ramp, 7.2, 1.2);
-
-// Spectator groups share cached poses. Animate their flags at a lower cadence
-// than the race so they add no per-frame geometry to the software renderer.
-const fans = Array.from({ length: 7 }, (_, i) =>
-  Array.from({ length: 4 }, (_, pose) =>
-    surface(120, 208, (c) => {
-      const skin = ["#ecaf78", "#b66c42", "#824637", "#ffd7ae"][i % 4];
-      const jersey = [
-        "#ee5440",
-        "#eff1ef",
-        "#0090bb",
-        "#eab630",
-        "#493799",
-        "#18b895",
-        "#fb8f35",
-      ][i];
-      const wave = Math.sin(pose * Math.PI * 0.5);
-      function stroke(col, width, ...points) {
-        c.strokeStyle = col;
-        c.lineWidth = width;
-        c.lineCap = "round";
-        c.beginPath();
-        for (let j = 0; j < points.length; j += 2)
-          c.lineTo(points[j], points[j + 1]);
-        c.stroke();
-      }
-      for (let sign of [-1, 1]) {
-        stroke("#242e46", 16, 55 + sign * 9, 132, 55 + sign * 15, 198);
-        stroke("#29292b", 11, 55 + sign * 15, 202, 55 + sign * 22, 202);
-        const hand = 55 + sign * (36 + wave * 9);
-        stroke(
-          skin,
-          10,
-          55 + sign * 19,
-          95,
-          55 + sign * 40,
-          77,
-          hand,
-          46 - sign * wave * 10,
-        );
-        ellipse(c, hand, 46 - sign * wave * 10, 6, 8, skin);
-        stroke(jersey, 17, 55 + sign * 16, 98, 55 + sign * 31, 83);
-      }
-      stroke(jersey, 44, 55, 122, 55, 91);
-      stroke("#ffffffaa", 7, 36, 109, 74, 109);
-      stroke(skin, 13, 55, 79, 55, 65);
-      ellipse(c, 55, 59, 16, 19, skin);
-      ellipse(c, 55, 49, 17, 10, "#37261e");
-      if (i % 2 === 0) {
-        ellipse(c, 55, 46, 18, 10, jersey);
-        stroke(jersey, 6, 39, 51, 76, 51);
-      }
-      if (i % 3 === 0) stroke("#182433", 6, 44, 59, 67, 59);
-      else for (let x of [49, 61]) ellipse(c, x, 60, 1.9, 2.8, "#28191d");
-      stroke("#72372b", 3, 51, 68, 55, 70, 59, 68);
-      if (i % 2 === 1) {
-        let pole = 91 + wave * 12;
-        stroke("#252b2d", 2, 91 + wave * 9, 50 - wave * 10, pole, 3);
-        for (let j = 0; j < 6; j++)
-          for (let l = 0; l < 4; l++) {
-            c.fillStyle = (j + l) % 2 ? "#151926" : "white";
-            c.fillRect(
-              pole - 36 + j * 6,
-              3 + l * 6 + Math.round(3 * wave * sin(j)),
-              6,
-              6,
-            );
-          }
-      }
-    }),
-  ),
-);
-const stand = surface(180, 100, (c) => {
-  c.fillStyle = "#303a47";
-  c.fillRect(0, 0, 180, 100);
-  c.fillStyle = "#171f2a";
-  c.fillRect(0, 13, 180, 87);
-  c.fillStyle = "#dfff27";
-  c.fillRect(0, 13, 180, 6);
-  for (let i = 0; i < 5; i++)
-    shape(
-      c,
-      "#576271",
-      i * 40,
-      29,
-      i * 40 + 20,
-      29,
-      i * 40 - 5,
-      90,
-      i * 40 - 25,
-      90,
-    );
-});
-for (const gate of [0, 2, 4, 6, 8, 10, 12]) {
+for (let r of ramps) add(r.x, r.z, ramp, 7.2, 0.78, 0, true);
+for (let gate = 0; gate < route.length - 1; gate += 3) {
   const [x, z] = route[gate],
     [a, b] = route[gate + 1];
   const yaw = Math.atan2(a - x, b - z);
-  for (let i = 0; i < 16; i++) {
-    const d = 10 + Math.floor(i / 2) * 1.7,
-      side = (i % 2 ? 1 : -1) * 13;
-    const frames = fans[(i * 3 + gate) % 7];
-    const px = x + d * sin(yaw) + side * cos(yaw),
-      pz = z + d * cos(yaw) - side * sin(yaw);
-    if (gate === 0)
-      objects.push({ x: px, z: pz, w: 3.5, h: 1.75, image: stand });
-    if (distance(px, pz) > 10)
-      objects.push({
-        x: px,
-        z: pz,
-        w: 1.4,
-        h: 2.2 + random() * 0.32,
-        frames,
-        phase: i % 4,
-        lift: gate === 0 ? 1.68 : 0,
-      });
+  for (let side of [-1, 1]) {
+    const d = 26 + side * 6;
+    add(
+      x + d * sin(yaw) + side * 14 * cos(yaw),
+      z + d * cos(yaw) - side * 14 * sin(yaw),
+      fans,
+      8.1,
+      2.68,
+    );
   }
+}
+
+// Keep collision checks local, even on the long course.
+export function collisionMap(free) {
+  const blocks = new Map();
+  for (const o of solids) {
+    if (free && o.raceOnly) continue;
+    for (
+      let x = Math.floor((o.x - o.r - 1) / 32);
+      x <= Math.floor((o.x + o.r + 1) / 32);
+      x++
+    )
+      for (
+        let z = Math.floor((o.z - o.r - 1) / 32);
+        z <= Math.floor((o.z + o.r + 1) / 32);
+        z++
+      ) {
+        const key = x * 100 + z;
+        if (!blocks.has(key)) blocks.set(key, []);
+        blocks.get(key).push(o);
+      }
+  }
+  return (s) =>
+    blocks.get(Math.floor(s.x / 32) * 100 + Math.floor(s.z / 32)) || [];
 }

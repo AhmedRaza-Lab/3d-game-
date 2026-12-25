@@ -1,11 +1,25 @@
-import { recover, clamp } from "./race.js";
+import { follow } from "./trail.js";
+import { outdoors } from "./ambience.js";
+import { recover, clamp, course, courses, route, step } from "./race.js";
 import { advance, grid, standings, tick, levels } from "./pack.js";
-import { solids } from "./world.js";
+import { collisionMap } from "./world.js";
 import { resize, render } from "./render.js";
 const $ = (s) => document.querySelector(s),
   canvas = $("canvas"),
   menu = $("#menu"),
   ui = $("#ui");
+const raceMap = collisionMap(false),
+  natureMap = collisionMap(true);
+let ambience;
+const track = $("#course");
+document.title = course.name + " · Mower Rush";
+for (const [i, c] of courses.entries())
+  track.add(
+    new Option(c.name + "   /   " + c.km + " km", i, false, c === course),
+  );
+const drivePage = new URLSearchParams(location.search).get("mode") === "free";
+track.onchange = () =>
+  (location.search = "?track=" + track.value + (drivePage ? "&mode=free" : ""));
 let level = 1,
   field,
   s,
@@ -20,14 +34,15 @@ let level = 1,
   accumulator = 0;
 let context, gain, motor, opponent, volume, pan;
 const choices = [...document.querySelectorAll("#levels button")];
-const bestKey = () => "foxRaceBest" + level;
+const bestKey = () => "foxDirtBest" + course.name + level;
 function record() {
   best = 0;
   try {
     best = Number(localStorage[bestKey()]) || 0;
   } catch {}
   $("#best").textContent =
-    "FOX RIDGE   /   " +
+    course.name.toUpperCase() +
+    "   /   " +
     levels[level].toUpperCase() +
     (best ? "   /   BEST " + best.toFixed(2) + " S" : "   /   GRAND PRIX");
   choices.forEach((button, i) =>
@@ -49,7 +64,14 @@ function sound() {
   gain.gain.value = 0;
   gain.connect(context.destination);
   motor = context.createOscillator();
-  motor.type = "triangle";
+  ambience = outdoors(context);
+  const wave = context.createPeriodicWave(
+    new Float32Array(10),
+    Float32Array.from([
+      0, 0.68, 0.38, 0.15, 0.26, 0.14, 0.08, 0.09, 0.04, 0.03,
+    ]),
+  );
+  motor.setPeriodicWave(wave);
   motor.frequency.value = 42;
   motor.connect(gain);
   motor.start();
@@ -65,7 +87,16 @@ function sound() {
 function engines() {
   if (!motor) return;
   const t = context.currentTime;
-  motor.frequency.setTargetAtTime(38 + Math.abs(s.v) * 3.6, t, 0.06);
+  const speed = Math.abs(s.v);
+  const rpm =
+    32 + speed * 2.4 + Math.sin(t * 21) * 1.1 + Math.max(0, s.load) * 0.55;
+  motor.frequency.setTargetAtTime(rpm, t, 0.08);
+  if (s.free) {
+    ambience(true, speed);
+    gain.gain.setTargetAtTime(s.quiet ? 0 : 0.037 + 0.0019 * speed, t, 0.08);
+    volume.gain.setTargetAtTime(0, t, 0.05);
+    return;
+  }
   let nearest = 28,
     other;
   for (const r of field) {
@@ -102,25 +133,39 @@ function ding(freq) {
   o.start();
   o.stop(context.currentTime + 0.37);
 }
-function reset() {
+function reset(free = false) {
   field = grid(level, Math.random());
   s = field[0];
+  if (free) {
+    field = [s];
+    Object.assign(s, {
+      free: true,
+      cruise: 0,
+      scenic: false,
+      quiet: false,
+      outdoors: 0,
+    });
+  }
   look = pitch = accumulator = 0;
-  countdown = 3;
+  countdown = free ? 0 : 3;
 }
-function play() {
+function play(free = false) {
   if (running) return;
-  if (!$("#levels").hidden || s.end) reset();
+  if (!$("#levels").hidden || s.end) reset(free);
   $("#levels").hidden = true;
+  track.hidden = true;
+  $("#free").hidden = true;
+  $("#freeHint").hidden = !s.free;
   running = true;
   menu.hidden = true;
-  ui.hidden = false;
+  ui.hidden = !!s.free;
   last = performance.now();
   try {
     canvas.requestPointerLock()?.catch(() => {});
   } catch {}
   sound();
-  if (gain) gain.gain.setTargetAtTime(0.115, context.currentTime, 0.04);
+  if (gain)
+    gain.gain.setTargetAtTime(s.free ? 0 : 0.115, context.currentTime, 0.04);
   if (countdown === 3) ding(380);
 }
 const ordinal = (n) => n + (["", "ST", "ND", "RD"][n] || "TH");
@@ -159,6 +204,25 @@ function stop() {
   if (document.pointerLockElement) document.exitPointerLock();
   menu.hidden = false;
   ui.hidden = true;
+  ambience?.(false);
+  $("#quit").hidden = false;
+  if (s.free) {
+    $("h1").innerHTML = "FREE<br><em>DRIVE</em>";
+    $("#best").textContent =
+      course.name.toUpperCase() + "   /   " + course.km + " KM";
+    $("#desc").textContent =
+      "Paused · " +
+      (s.follow
+        ? "Following trail"
+        : s.cruise
+          ? "Cruising at " + Math.round(s.cruise * 3.6) + " km/h"
+          : "Manual drive") +
+      (s.quiet ? " · Engine muted" : "");
+    $("#play").textContent = "RESUME  ▶";
+    $("#results").innerHTML = "";
+    $("#restart").hidden = true;
+    return;
+  }
   const order = standings(field),
     place = order.indexOf(s) + 1;
   const pb = s.end && (!best || s.elapsed < best);
@@ -175,13 +239,21 @@ function stop() {
     : "PAUSED";
   $("#desc").textContent = s.end
     ? s.elapsed.toFixed(2) + " seconds" + (pb ? "  ·  New personal best" : "")
-    : s.gate - 1 + " / 13 gates   ·   " + ordinal(place);
+    : s.gate -
+      1 +
+      " / " +
+      (route.length - 1) +
+      " gates   ·   " +
+      ordinal(place);
   $("#results").innerHTML = rows(order, true);
   $("#play").textContent = s.end ? "RACE AGAIN  ▶" : "RESUME  ▶";
   $("#restart").hidden = !!s.end;
   $("#levels").hidden = !s.end;
+  track.hidden = !s.end;
 }
-$("#play").onclick = play;
+$("#play").onclick = () => play();
+$("#free").onclick = () => play(true);
+$("#quit").onclick = () => (location.search = "?track=" + track.value);
 $("#restart").onclick = () => {
   reset();
   play();
@@ -214,11 +286,30 @@ onkeydown = (e) => {
   if (e.repeat && !["w", "s", "a", "d", "shift"].includes(key(e))) return;
   const k = key(e);
   if (!running) {
-    if (k === "enter" && document.activeElement.tagName !== "BUTTON") play();
+    if (
+      k === "enter" &&
+      !["SELECT", "BUTTON"].includes(document.activeElement.tagName)
+    )
+      play();
     return;
   }
   if (k === " ") e.preventDefault();
   keys[k] = true;
+  if (s.free) {
+    if (k === "g") {
+      s.follow = false;
+      s.cruise = s.cruise ? 0 : Math.max(5, s.v);
+    }
+    if (k === "t") {
+      s.follow = !s.follow;
+      s.direction = 0;
+      s.cruise = s.follow ? 10 : 0;
+    }
+    if (["w", "a", "s", "d"].includes(k)) s.follow = false;
+    if (k === "h") s.scenic = !s.scenic;
+    if (k === "m") s.quiet = !s.quiet;
+    if (k === "s" || k === "w") s.cruise = 0;
+  }
   if (k === "p" || k === "escape") stop();
   if (k === "c") look = pitch = 0;
   if (k === "r" && countdown <= 0 && !s.freeze) {
@@ -238,7 +329,7 @@ function hud() {
     $("#place").textContent = ordinal(order.indexOf(s) + 1);
   }
   $("#clock").textContent = s.elapsed.toFixed(1);
-  $("#gates").textContent = s.gate - 1 + "/13";
+  $("#gates").textContent = s.gate - 1 + "/" + (route.length - 1);
   $("#km").textContent = Math.round(Math.abs(s.v) * 3.6);
   $("#fuel").style.width = s.boost + "%";
   $("#lights").textContent =
@@ -271,14 +362,17 @@ function frame(now) {
   } else {
     accumulator += dt;
     while (accumulator >= tick && !s.end) {
-      advance(field, keys, solids);
+      if (s.free) {
+        step(s, s.follow ? follow(s) : keys, tick, natureMap(s));
+        s.outdoors += tick;
+      } else advance(field, keys, raceMap);
       accumulator -= tick;
     }
   }
   if (s.gate !== prev) ding(880);
   if (air > 0 && !s.air) ding(86);
   engines();
-  hud();
+  if (!s.free) hud();
   render(field, look, pitch, true, keys[" "]);
   if (s.end) stop();
 }
@@ -286,7 +380,20 @@ onresize = () => {
   resize();
   render(field, look, pitch, running);
 };
-reset();
+reset(drivePage);
 record();
+if (drivePage) {
+  $("#levels").hidden = true;
+  $("h1").innerHTML = "FREE<br><em>DRIVE</em>";
+  $("#best").textContent =
+    course.name.toUpperCase() + "   /   " + course.km + " KM";
+  $("#desc").textContent =
+    "Explore at your own pace. Press T to follow the trail.";
+  $("#play").textContent = "START DRIVE";
+  $("#free").hidden = true;
+  $("#quit").hidden = false;
+}
 onresize();
+menu.hidden = false;
+$("#loading").hidden = true;
 requestAnimationFrame(frame);

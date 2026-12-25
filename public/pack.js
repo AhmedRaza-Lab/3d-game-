@@ -1,4 +1,4 @@
-import { createRace, step, recover, route, clamp } from "./race.js";
+import { createRace, step, recover, route, clamp, bound } from "./race.js";
 const { sin, cos, atan2, hypot, abs, min, max } = Math;
 const drivers = [
   // Name, number, livery, shadow, start offsets, race pace
@@ -91,14 +91,15 @@ function pilot(r, traffic) {
   const angle =
     heading + atan2(offset - cross, min(along, 20 + r.v * 0.52)) - r.yaw;
   const error = atan2(sin(angle), cos(angle));
-  const steer = error - r.steer * 0.18;
-  const pace = [12.8, 16.5, 19][r.level] + r.pace * [0.8, 0.76, 0.42][r.level];
+  const steer = error - r.steer * 0.14;
+  const pace =
+    [11.8, 15.1, 17.6][r.level] + r.pace * [0.66, 0.66, 0.34][r.level];
   const blocked = lead && gap < 3.6;
   const fast =
     r.level > 0 &&
     r.boost > 1 &&
     abs(error) < 0.12 &&
-    distance > [0, 73, 34][r.level] + (4 - r.pace) * 4 &&
+    distance > [0, 65, 31][r.level] + (4 - r.pace) * 4 &&
     !blocked &&
     r.v > 10;
   const targetSpeed = blocked
@@ -106,7 +107,7 @@ function pilot(r, traffic) {
     : abs(error) > 0.64
       ? 13
       : fast
-        ? 32
+        ? 24
         : pace;
   return {
     w: r.v < targetSpeed,
@@ -130,15 +131,15 @@ function contact(a, b) {
     dz /= d;
   }
   const move = (2.15 - d) * 0.5;
-  a.x = clamp(a.x - move * dx, 3, 509);
-  a.z = clamp(a.z - move * dz, 3, 509);
-  b.x = clamp(b.x + move * dx, 3, 509);
-  b.z = clamp(b.z + move * dz, 3, 509);
+  a.x = clamp(a.x - move * dx, 3, bound);
+  a.z = clamp(a.z - move * dz, 3, bound);
+  b.x = clamp(b.x + move * dx, 3, bound);
+  b.z = clamp(b.z + move * dz, 3, bound);
   const an = dx * sin(a.yaw) + dz * cos(a.yaw),
     bn = dx * sin(b.yaw) + dz * cos(b.yaw);
   const impulse = max(0, (an * a.v - bn * b.v) * 0.46);
-  a.v = clamp(a.v - impulse * an, -8, 32);
-  b.v = clamp(b.v + impulse * bn, -8, 32);
+  a.v = clamp(a.v - impulse * an, -5, 24);
+  b.v = clamp(b.v + impulse * bn, -5, 24);
   if (impulse > 1.3) a.impact = b.impact = 0.14;
 }
 // All drivers decide from the same state before any one vehicle advances.
@@ -154,7 +155,12 @@ export function advance(field, keys, obstacles) {
   for (const s of field) {
     if (s.end) continue;
     const before = remaining(s);
-    step(s, inputs[s.id], tick, obstacles);
+    step(
+      s,
+      inputs[s.id],
+      tick,
+      typeof obstacles === "function" ? obstacles(s) : obstacles,
+    );
     if (s.end) {
       // Interpolate the final crossing for close finishes within a physics tick.
       const after = hypot(s.x - route.at(-1)[0], s.z - route.at(-1)[1]);

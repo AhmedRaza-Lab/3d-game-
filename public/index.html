@@ -38,16 +38,16 @@
       top: 5%;
       gap: 22px;
       align-items: center;
-      background: #0d1826dc;
+      background: #121619ba;
       padding: 12px 24px 12px 16px;
-      border-left: 5px solid #dfff27;
-      transform: skew(-6deg);
+      border-left: 5px solid #edac64;
+      transform: none;
     }
     small {
       display: block;
       font: bold 10px Arial;
       letter-spacing: 2px;
-      color: #dfff27;
+      color: #edac64;
     }
     b {
       font: bold 28px monospace;
@@ -57,10 +57,10 @@
       bottom: 6%;
       right: 4%;
       text-align: right;
-      font-style: italic;
+      font-style: normal;
     }
     #speed b {
-      font: italic 900 62px Arial;
+      font: 700 62px Arial;
       letter-spacing: -4px;
     }
     #bar {
@@ -68,19 +68,19 @@
       width: 154px;
       height: 9px;
       margin: 5px 0 8px;
-      transform: skew(-18deg);
+      transform: none;
     }
     #fuel {
       height: 100%;
-      background: #dfff27;
+      background: #edac64;
     }
     #message {
       position: absolute;
-      top: 12%;
+      top: 6%;
       text-align: center;
       width: 100%;
-      font-style: italic;
-      font-size: 22px;
+      font-style: normal;
+      font-size: 15px;
     }
     #menu {
       position: absolute;
@@ -97,13 +97,13 @@
       display: none;
     }
     h1 {
-      font: italic 1000 clamp(56px, min(9vw, 15vh), 170px) / 0.83 Arial;
+      font: 900 clamp(56px, min(9vw, 15vh), 170px) / 0.83 Arial;
       letter-spacing: -0.08em;
       margin: 3vh 0 2vh;
       text-shadow: 0 6px #111927;
     }
     em {
-      color: #dcff25;
+      color: #edac64;
     }
     p {
       line-height: 1.6;
@@ -112,12 +112,12 @@
     }
     button {
       padding: 16px 30px;
-      background: #dcff25;
+      background: #edac64;
       border: 0;
-      font: bold italic 19px Arial;
+      font: bold 16px Arial;
       color: #111a20;
       cursor: pointer;
-      transform: skew(-7deg);
+      transform: none;
     }
     button:hover {
       background: white;
@@ -148,7 +148,7 @@
     #levels button[aria-pressed="true"] {
       background: #fff;
       color: #121f2a;
-      border-color: #dcff25;
+      border-color: #edac64;
     }
     #levels button:hover {
       background: #a8b9c8;
@@ -168,11 +168,11 @@
       align-items: center;
       gap: 11px;
       padding: 6px 9px;
-      background: #0d1725d9;
+      background: #12161999;
       margin: 2px 0;
       font-size: 13px;
-      font-style: italic;
-      transform: skew(-6deg);
+      font-style: normal;
+      transform: none;
       border-left: 4px solid var(--color);
     }
     .row span {
@@ -183,7 +183,7 @@
       color: var(--color);
     }
     .row.me {
-      background: #dcff25;
+      background: #edac64;
       color: #0e1520;
       text-shadow: none;
     }
@@ -195,7 +195,7 @@
       top: 32%;
       width: 100%;
       text-align: center;
-      font: italic 1000 min(15vh, 14vw) / 1 Arial;
+      font: 900 min(15vh, 14vw) / 1 Arial;
       letter-spacing: -0.06em;
       text-shadow: 0 5px #0f1725;
     }
@@ -218,10 +218,10 @@
       margin-left: 8px;
     }
     #restart:hover {
-      color: #dfff27;
+      color: #edac64;
     }
     #stats #place {
-      color: #dcff25;
+      color: #edac64;
     }
     @media (max-height: 560px), (max-width: 750px) {
       #board,
@@ -252,8 +252,68 @@
         font-size: 15px;
       }
     }
+
+    select {
+      font: 600 15px Arial;
+      color: #fff;
+      background: #18212aeb;
+      border: 1px solid #ffffff60;
+      padding: 11px 15px;
+      width: 276px;
+      margin: 0 0 12px;
+    }
+    #free,
+    #quit {
+      color: white;
+      background: #18212aee;
+      border: 1px solid #ffffff88;
+      padding: 15px;
+      margin-left: 8px;
+    }
+    #free:hover,
+    #quit:hover {
+      background: #3e514a;
+    }
+    #freeHint {
+      font-size: 13px;
+      color: #fff9eb;
+      margin-top: 12px;
+      line-height: 1.55;
+    }
+    #menu {
+      background: linear-gradient(90deg, #0a1015ed, transparent 78%);
+    }
+    #loading {
+      position: fixed;
+      inset: 0;
+      background: #161e22;
+      place-content: center;
+      text-align: center;
+      letter-spacing: 0.3em;
+    }
+    #loading:not([hidden]) {
+      display: grid;
+    }
+    @media (max-height: 650px) {
+      h1 {
+        font-size: 10vh;
+        margin: 1vh 0;
+      }
+      #menu {
+        overflow: auto;
+        justify-content: safe center;
+      }
+      #help {
+        margin-top: 1vh;
+      }
+      #levels,
+      p {
+        margin-bottom: 1.5vh;
+      }
+    }
   </style>
   <canvas></canvas>
+  <div id="loading">LOADING COUNTRYSIDE</div>
   <div id="ui" hidden>
     <div id="stats">
       <div><small>PLACE</small><b id="place"></b></div>
@@ -269,19 +329,24 @@
       <small>SHIFT &nbsp; / &nbsp; BOOST</small>
     </div>
   </div>
-  <div id="menu">
+  <div id="menu" hidden>
     <small id="best"></small>
     <h1>MOWER<br /><em>RUSH</em></h1>
-    <p id="desc">
-      Beat five riders through 13 gates.<br />Draft behind a rival to recharge
-      boost.
-    </p>
+    <p id="desc">Race five riders or take a quiet drive.</p>
+    <select id="course" aria-label="Course"></select>
     <div id="levels" aria-label="AI difficulty">
       <button>Rookie</button><button>Sport</button><button>Expert</button>
     </div>
     <div>
       <button id="play">START RACE &nbsp; ▶</button
-      ><button id="restart" hidden>RESTART</button>
+      ><button id="free">FREE DRIVE</button
+      ><button id="restart" hidden>RESTART</button
+      ><button id="quit" hidden>MENU</button>
+    </div>
+    <div id="freeHint">
+      Free Drive &nbsp; / &nbsp; T &nbsp; Follow trail &nbsp; · &nbsp; G &nbsp;
+      Cruise &nbsp; · &nbsp; H &nbsp; Hide cockpit &nbsp; · &nbsp; M &nbsp;
+      Quiet engine
     </div>
     <div id="results"></div>
     <div id="help">
