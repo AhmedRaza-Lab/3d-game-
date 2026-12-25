@@ -24,17 +24,30 @@ Open [the main menu](http://localhost:3000) or go straight to [Timber Run Free D
 
 ## Free Drive
 
-Choose a course and click **Free Drive**. Explore the meadows and wooded edges, or stay on the gravel. The route loops indefinitely. There are no time limits, opponents, spectators, gates, ramps or race displays. Each landscape has a wooded outer boundary.
+Choose a course and click **Free Drive**. Explore the meadows and wooded edges, or stay on the gravel. The route loops indefinitely. Drive across the grass to explore beyond it. There are no time limits, opponents, spectators, gates, ramps or race displays. Each landscape has a wooded outer boundary.
+
+Timber Run has four winding rivers and four marked hilltop clearings. Dry Creek has three rivers and four clearings. Fox Ridge has two of each. Press **B** for the map. The arrow shows your position and heading. White lines mark the main road, gold sections mark river crossings and dashed lines lead to overlooks. The map leaves the simulation running.
+
+Follow the side paths manually. Hills affect speed, and rain reduces steering grip. Use timber bridges to cross rivers. The mower stops at open water. If you get stuck, press **R** to return to the main trail.
+
+![River seen from the first bridge on Timber Run](docs/river.jpg)
+
+A full day lasts 12 minutes of driving. The drive starts at 4 pm. Clouds and showers come and go, the sun sets and the headlights turn on automatically. You can skip ahead or override the weather. Pausing stops time.
 
 For a quiet ride, press **T** for trail following, **H** for a clear view and **M** for wind and birdsong alone.
 
 | Key | Free Drive action |
 | --- | --- |
+| B | Open or close the map with local time, altitude and marked overlooks |
+| V | Cycle through automatic weather, rain and clear skies |
+| N | Advance the clock by three hours |
 | T | Follow the trail at about 36 km/h. Use a steering key to take over or press T again to coast. |
 | G | Hold your current cruising speed, with an 18 km/h minimum. You steer. W or S cancels cruise. |
 | H | Hide or show the cockpit |
 | M | Mute or restore the engine |
 | R | Return to the closest point on the trail |
+
+![Timber Run exploration map](docs/map.jpg)
 
 ## Race
 
@@ -66,9 +79,11 @@ If pointer lock is unavailable, hold the mouse button and drag to look around.
 
 - `public/race.js` defines courses, acceleration, steering, lateral slip, jumps and collision response. `public/trail.js` looks ahead along the trail in either direction.
 - `public/pack.js` controls five local rivals. All six vehicles share the same 90 Hz physics. The AI checks traffic, picks passing lines, brakes and uses boost.
-- `public/render.js` projects the ground in scanlines on the CPU. `public/world.js` builds the terrain, samples gravel detail and indexes obstacles by location.
-- `public/rider.js` uses four camera angles per rider and caches team colors. The scenery and cockpit use photographic-style artwork generated for this game and bundled in `public/assets`. Terrain is flat and distant objects are camera-facing sprites, so some changes of angle are visible at close range.
-- `public/game.js` handles controls, engine sounds and timing. `public/ambience.js` synthesizes wind and bird calls with Web Audio.
+- `public/terrain.js` builds a one-metre elevation grid shared by Free Drive physics, the camera and the map. `public/countryside.js` places forests, bridge posts and clear paths to viewpoints.
+- `public/valley.js` renders Free Drive on the CPU. It samples terrain from near to far, checks tree visibility against terrain depth and draws rippled reflections, rain and changing sky colors. Water is a surface effect. Bridges are raised sections of terrain.
+- `public/render.js` retains the faster flat-road renderer for races. `public/world.js` supplies texture data and indexes obstacles by location.
+- `public/rider.js` uses four camera angles per rider and caches team colors. The scenery and cockpit use photographic-style artwork generated for this game and bundled in `public/assets`. Trees and distant scenery use camera-facing sprites, so some changes of angle are visible at close range.
+- `public/game.js` handles controls, engine sounds and timing. `public/ambience.js` synthesizes wind, rainfall, river noise and bird calls with Web Audio.
 
 Browsers may accelerate Canvas when available. Performance depends on CPU speed and browser settings.
 

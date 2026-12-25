@@ -58,7 +58,7 @@ const [country, dashboard, sky, racers, dirt, fans] = await Promise.all(
   }),
 );
 export { dashboard, racers };
-const trees = [
+export const trees = [
   sprite(country, 0, 5, 550, 490),
   sprite(country, 584, 0, 365, 505),
   sprite(country, 1012, 0, 524, 506),
@@ -310,9 +310,9 @@ for (let gate = 0; gate < route.length - 1; gate += 3) {
 }
 
 // Keep collision checks local, even on the long course.
-export function collisionMap(free) {
+export function collisionMap(free, obstacles = solids) {
   const blocks = new Map();
-  for (const o of solids) {
+  for (const o of obstacles) {
     if (free && o.raceOnly) continue;
     for (
       let x = Math.floor((o.x - o.r - 1) / 32);

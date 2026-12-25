@@ -223,7 +223,18 @@ export function step(s, k, dt, obstacles) {
       : +!!k.w - !!k.s;
   const off = distance(s.x, s.z) > 8;
   const speed = abs(s.v);
-  const grip = off ? 0.64 : 1;
+  const grip = (off ? 0.64 : 1) * (1 - (s.wet || 0) * 0.17);
+  const terrain = s.free && s.land;
+  let grade = 0;
+  if (terrain) {
+    const dx = sin(s.yaw) * 1.5,
+      dz = cos(s.yaw) * 1.5;
+    grade =
+      (terrain.height(s.x + dx, s.z + dz) -
+        terrain.height(s.x - dx, s.z - dz)) /
+      3;
+    s.slope += (clamp(grade, -0.38, 0.38) - s.slope) * min(1, dt * 6);
+  }
   const old = s.v;
   // Steering response decreases with speed. Lateral velocity takes longer
   // to settle on grass, so the vehicle drifts toward the outside of a bend.
@@ -245,6 +256,11 @@ export function step(s, k, dt, obstacles) {
     );
     const top = off ? 12 : s.turbo ? 24 : 18.5;
     s.v += dt * (throttle * force * (off ? 0.79 : 1) - Math.sign(s.v) * drag);
+    if (terrain && speed > 0.05) {
+      const force = (9.81 * grade) / Math.hypot(1, grade);
+      s.v -= dt * force;
+      if (!throttle && s.v * old < 0) s.v = 0;
+    }
     s.v = clamp(s.v, -5, max(top, old - dt * (off ? 5 : 2.5)));
   }
   s.load += ((s.v - old) / dt - s.load) * min(1, dt * 5);
@@ -261,6 +277,7 @@ export function step(s, k, dt, obstacles) {
     z < 3 ||
     x > bound ||
     z > bound ||
+    (terrain && terrain.water(x, z)) ||
     obstacles.some((o) => {
       if (abs(o.x - x) >= o.r) return false;
       const next = hypot(o.x - x, o.z - z);

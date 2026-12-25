@@ -1,3 +1,5 @@
+import { valley, rainAndMap } from "./valley.js";
+import { conditions } from "./terrain.js";
 import { rider } from "./rider.js";
 import { route, clamp } from "./race.js";
 import {
@@ -16,11 +18,11 @@ const { abs, sin, cos, atan2, PI, hypot, floor } = Math;
 const canvas = document.querySelector("canvas"),
   c = canvas.getContext("2d", { alpha: false });
 let w, h, f, buffer, data;
-export function resize() {
+export function resize(free = false) {
   w = canvas.width = Math.min(
     innerWidth,
-    1100,
-    Math.round((690 * innerWidth) / innerHeight),
+    free ? 898 : 1100,
+    Math.round(((free ? 544 : 690) * innerWidth) / innerHeight),
   );
   h = canvas.height = Math.round((w * innerHeight) / innerWidth);
   f = Math.max(w * 0.595, h * 0.69);
@@ -147,9 +149,9 @@ function landscape(s, ang, horizon, field) {
     o.side = side;
     list.push(o);
   }
-  for (let o of objects) if (!(s.free && o.raceOnly)) project(o);
+  for (let o of objects) project(o);
   for (const r of field) if (r.id && !r.end) project(r);
-  if (!s.free) project(gate);
+  project(gate);
   list.sort((a, b) => b.depth - a.depth);
   for (let o of list) {
     let k = F / o.depth,
@@ -172,25 +174,6 @@ function landscape(s, ang, horizon, field) {
     );
   }
   c.globalAlpha = 1;
-  if (s.free) {
-    // A distant flock circles above the tree line.
-    for (let j = 0; j < 7; j++) {
-      const phi = 0.45 + 0.72 * sin(s.outdoors * 0.062) + j * 0.028 - ang;
-      if (cos(phi) < 0.65) continue;
-      const x = w * 0.5 + F * Math.tan(phi),
-        y =
-          horizon -
-          F * (0.164 + 0.028 * cos(j * 1.18) + 0.04 * sin(s.outdoors * 0.25));
-      const wing = 2.7 * sin(s.outdoors * 5 + j * 1.3);
-      c.strokeStyle = "#292d2c99";
-      c.lineWidth = 1.2;
-      c.beginPath();
-      c.moveTo(x - 5, y - wing);
-      c.lineTo(x, y);
-      c.lineTo(x + 5, y - wing);
-      c.stroke();
-    }
-  }
   const sun = cos(ang - 0.69);
   if (sun > 0.4) {
     const glow = c.createRadialGradient(
@@ -288,8 +271,10 @@ export function render(field, look, pitch, ui, rear = false) {
   const horizon =
     h * (s.scenic ? 0.53 : 0.435) +
     pitch * f +
-    s.impact * 12 * sin(s.elapsed * 99);
-  landscape(s, s.yaw + look, horizon, field);
+    s.impact * 12 * sin((s.free ? s.outdoors : s.elapsed) * 99);
+  const env = s.free ? conditions(s) : null;
+  if (s.free) valley(c, s, w, h, f, horizon, s.yaw + look, env);
+  else landscape(s, s.yaw + look, horizon, field);
   if (!s.scenic) cockpit(s, look, horizon);
   const vignette = c.createRadialGradient(
     w / 2,
@@ -303,5 +288,23 @@ export function render(field, look, pitch, ui, rear = false) {
   vignette.addColorStop(1, "#100e0955");
   c.fillStyle = vignette;
   c.fillRect(0, 0, w, h);
+  if (s.free) {
+    if (env.day < 1) {
+      const shade = gradient(
+        c,
+        0,
+        h * 0.58,
+        0,
+        h * 0.42,
+        "#060b1500",
+        "#060b15c9",
+      );
+      c.globalAlpha = 1 - env.day;
+      c.fillStyle = shade;
+      c.fillRect(0, h * 0.58, w, h * 0.42);
+      c.globalAlpha = 1;
+    }
+    rainAndMap(c, s, w, h, env);
+  }
   if (ui && !rear && !s.free) guide(s, s.yaw + look, field);
 }

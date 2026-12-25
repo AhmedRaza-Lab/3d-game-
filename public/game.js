@@ -1,3 +1,5 @@
+import { countryside } from "./countryside.js";
+import { conditions } from "./terrain.js";
 import { follow } from "./trail.js";
 import { outdoors } from "./ambience.js";
 import { recover, clamp, course, courses, route, step } from "./race.js";
@@ -8,8 +10,7 @@ const $ = (s) => document.querySelector(s),
   canvas = $("canvas"),
   menu = $("#menu"),
   ui = $("#ui");
-const raceMap = collisionMap(false),
-  natureMap = collisionMap(true);
+const raceMap = collisionMap(false);
 let ambience;
 const track = $("#course");
 document.title = course.name + " · Mower Rush";
@@ -92,7 +93,14 @@ function engines() {
     32 + speed * 2.4 + Math.sin(t * 21) * 1.1 + Math.max(0, s.load) * 0.55;
   motor.frequency.setTargetAtTime(rpm, t, 0.08);
   if (s.free) {
-    ambience(true, speed);
+    const env = conditions(s);
+    ambience(
+      true,
+      speed,
+      env.rain,
+      env.day,
+      clamp(1 - s.land.shore(s.x, s.z) / 34, 0, 1),
+    );
     gain.gain.setTargetAtTime(s.quiet ? 0 : 0.037 + 0.0019 * speed, t, 0.08);
     volume.gain.setTargetAtTime(0, t, 0.05);
     return;
@@ -144,10 +152,17 @@ function reset(free = false) {
       scenic: false,
       quiet: false,
       outdoors: 0,
+      land: countryside(),
+      slope: 0,
+      wet: 0,
+      weather: 0,
+      timeOffset: 0,
+      mapOpen: false,
     });
   }
   look = pitch = accumulator = 0;
   countdown = free ? 0 : 3;
+  resize(free);
 }
 function play(free = false) {
   if (running) return;
@@ -207,6 +222,7 @@ function stop() {
   ambience?.(false);
   $("#quit").hidden = false;
   if (s.free) {
+    s.mapOpen = false;
     $("h1").innerHTML = "FREE<br><em>DRIVE</em>";
     $("#best").textContent =
       course.name.toUpperCase() + "   /   " + course.km + " KM";
@@ -217,7 +233,9 @@ function stop() {
         : s.cruise
           ? "Cruising at " + Math.round(s.cruise * 3.6) + " km/h"
           : "Manual drive") +
-      (s.quiet ? " · Engine muted" : "");
+      (s.quiet ? " · Engine muted" : "") +
+      " · " +
+      ["Auto weather", "Rain", "Clear"][s.weather];
     $("#play").textContent = "RESUME  ▶";
     $("#results").innerHTML = "";
     $("#restart").hidden = true;
@@ -296,6 +314,9 @@ onkeydown = (e) => {
   if (k === " ") e.preventDefault();
   keys[k] = true;
   if (s.free) {
+    if (k === "b") s.mapOpen = !s.mapOpen;
+    if (k === "n") s.timeOffset = (s.timeOffset + 3) % 24;
+    if (k === "v") s.weather = (s.weather + 1) % 3;
     if (k === "g") {
       s.follow = false;
       s.cruise = s.cruise ? 0 : Math.max(5, s.v);
@@ -314,6 +335,7 @@ onkeydown = (e) => {
   if (k === "c") look = pitch = 0;
   if (k === "r" && countdown <= 0 && !s.freeze) {
     recover(s);
+    if (s.free) s.slope = 0;
     look = pitch = 0;
   }
 };
@@ -363,7 +385,8 @@ function frame(now) {
     accumulator += dt;
     while (accumulator >= tick && !s.end) {
       if (s.free) {
-        step(s, s.follow ? follow(s) : keys, tick, natureMap(s));
+        s.wet = conditions(s).rain;
+        step(s, s.follow ? follow(s) : keys, tick, s.land.obstacles(s));
         s.outdoors += tick;
       } else advance(field, keys, raceMap);
       accumulator -= tick;
@@ -377,7 +400,7 @@ function frame(now) {
   if (s.end) stop();
 }
 onresize = () => {
-  resize();
+  resize(!!s.free);
   render(field, look, pitch, running);
 };
 reset(drivePage);
@@ -388,7 +411,7 @@ if (drivePage) {
   $("#best").textContent =
     course.name.toUpperCase() + "   /   " + course.km + " KM";
   $("#desc").textContent =
-    "Explore at your own pace. Press T to follow the trail.";
+    "Take the trail or head into the hills. Press B for the map.";
   $("#play").textContent = "START DRIVE";
   $("#free").hidden = true;
   $("#quit").hidden = false;
