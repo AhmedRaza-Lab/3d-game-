@@ -1,0 +1,21 @@
+{
+  "name": "mower-rush",
+  "version": "1.0.0",
+  "description": "First-person mower rally in a software-rendered countryside",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test"
+  },
+  "files": [
+    "public",
+    "server.js",
+    "test",
+    "docs"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}
