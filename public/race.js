@@ -42,7 +42,7 @@ export function createRace() {
     v: 0,
     steer: 0,
     boost: 100,
-    time: 90,
+    freeze: 0,
     elapsed: 0,
     gate: 1,
     air: 0,
@@ -65,17 +65,18 @@ export function recover(s) {
     vy: 0,
     v: 0,
     steer: 0,
-    time: max(0, s.time - 2),
+    freeze: 2,
+    turbo: false,
   });
 }
 export function step(s, k, dt, obstacles) {
   if (s.end) return;
   s.elapsed += dt;
-  s.time -= dt;
+
   s.impact = max(0, s.impact - dt);
   s.flash = max(0, s.flash - dt);
-  if (s.time <= 0) {
-    s.end = "Time up";
+  if (s.freeze > 0) {
+    s.freeze = max(0, s.freeze - dt);
     return;
   }
   const throttle = +!!k.w - !!k.s;
@@ -83,7 +84,7 @@ export function step(s, k, dt, obstacles) {
   s.steer += (+!!k.d - !!k.a - s.steer) * min(1, dt * 8);
   s.yaw +=
     s.steer * clamp(s.v / 4, -1, 1) * (2.1 - abs(s.v) * 0.033) * dt * grip;
-  s.turbo = k.shift && s.boost > 0 && s.v > 1;
+  s.turbo = !!k.shift && s.boost > 0 && s.v > 1;
   if (s.turbo) s.boost = max(0, s.boost - dt * 28);
   const off = distance(s.x, s.z) > 8;
   const top = s.turbo ? 32 : off ? 14 : 20;
@@ -101,7 +102,13 @@ export function step(s, k, dt, obstacles) {
     z < 3 ||
     x > 509 ||
     z > 509 ||
-    obstacles.some((o) => abs(o.x - x) < o.r && hypot(o.x - x, o.z - z) < o.r)
+    obstacles.some((o) => {
+      if (abs(o.x - x) >= o.r) return false;
+      const next = hypot(o.x - x, o.z - z);
+      // Contact with another mower may have pushed us into a solid.
+      // Always allow movement back out of the obstacle.
+      return next < o.r && next <= hypot(o.x - s.x, o.z - s.z);
+    })
   ) {
     s.v *= -0.28;
     s.impact = 0.32;

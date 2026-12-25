@@ -4,7 +4,7 @@ import { createRace, route, step, recover } from "../public/race.js";
 test("a driver steering toward the active gate can finish the course", () => {
   const s = createRace();
   let jumps = 0;
-  while (!s.end) {
+  while (!s.end && s.elapsed < 110) {
     const [x, z] = route[s.gate];
     const angle = Math.atan2(x - s.x, z - s.z) - s.yaw;
     const steer = Math.atan2(Math.sin(angle), Math.cos(angle)) - s.steer * 0.21;
@@ -21,19 +21,20 @@ test("boost consumes charge and increases speed", () => {
   for (let i = 0; i < 180; i++) step(s, { w: true, shift: true }, 1 / 90, []);
   assert.ok(s.boost < 100 && s.v > 20);
 });
-test("timeout stops the run", () => {
+test("race continues after 90 seconds", () => {
   const s = createRace();
-  s.time = 0.001;
+  s.elapsed = 90;
   step(s, { w: true }, 0.01, []);
-  assert.equal(s.end, "Time up");
+  assert.equal(s.end, "");
 });
 test("collision bounces and recovery costs two seconds", () => {
   const s = createRace();
   s.v = 18;
   step(s, {}, 0.01, [{ x: 256, z: 71, r: 1 }]);
   assert.ok(s.v < 0);
-  const before = s.time;
+
   recover(s);
-  assert.equal(s.time, before - 2);
+  assert.equal(s.freeze, 2);
+  step(s, { w: true }, 1 / 90, []);
   assert.equal(s.v, 0);
 });

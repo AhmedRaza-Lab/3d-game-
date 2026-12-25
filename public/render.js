@@ -1,3 +1,4 @@
+import { rider } from "./rider.js";
 import { route, clamp } from "./race.js";
 import {
   ground,
@@ -66,7 +67,7 @@ function blend(a, b, t) {
     ((((a & 65280) * u + (b & 65280) * t) >>> 8) & 65280)
   );
 }
-function landscape(s, ang, horizon) {
+function landscape(s, ang, horizon, field) {
   let F = f * (s.turbo ? 0.93 : 1),
     dx = sin(ang),
     dz = cos(ang);
@@ -128,7 +129,7 @@ function landscape(s, ang, horizon) {
     if (
       depth < 0.55 ||
       depth > 210 ||
-      abs(side) > (depth * w) / (2 * F) + o.w / 2 ||
+      abs(side) > (depth * w) / (2 * F) + (o.w || 3) / 2 ||
       (o.h < 1 && depth > 34)
     )
       return;
@@ -137,6 +138,7 @@ function landscape(s, ang, horizon) {
     list.push(o);
   }
   for (let o of objects) project(o);
+  for (const r of field) if (r.id && !r.end) project(r);
   project(gate);
   list.sort((a, b) => b.depth - a.depth);
   for (let o of list) {
@@ -144,7 +146,31 @@ function landscape(s, ang, horizon) {
       x = w / 2 + o.side * k,
       y = horizon + height * k;
     c.globalAlpha = clamp(1 - (o.depth - 60) / 158, 0.06, 1);
-    c.drawImage(o.image, x - (o.w * k) / 2, y - o.h * k, o.w * k, o.h * k);
+    if (o.id) {
+      rider(c, o, x, y, k, ang, height);
+      if (o.depth < 47 && o.depth > 3.2) {
+        const top = y - (2.26 + o.air) * k;
+        c.fillStyle = "#0d1524ea";
+        c.fillRect(x - 26, top - 22, 52, 17);
+        c.fillStyle = o.color;
+        c.fillRect(x - 26, top - 5, 52, 2);
+        c.textAlign = "center";
+        c.font = "italic 900 11px Arial";
+        c.fillStyle = "white";
+        c.fillText(o.name, x, top - 9);
+      }
+      continue;
+    }
+    const image = o.frames
+      ? o.frames[(floor(s.elapsed * 6) + o.phase) % 4]
+      : o.image;
+    c.drawImage(
+      image,
+      x - (o.w * k) / 2,
+      y - (o.h + (o.lift || 0)) * k,
+      o.w * k,
+      o.h * k,
+    );
   }
   c.globalAlpha = 1;
 }
@@ -286,16 +312,63 @@ function cockpit(s, look, hy) {
   c.font = "italic 1000 61px Arial";
   c.textAlign = "center";
   c.fillText("MR", 0, 20);
+  // Keep the hands on the moving rim while the sleeves reach back to the seat.
+  c.rotate(-s.steer * 0.94);
+  for (let side of [-1, 1]) {
+    const angle = side * 1.08 + s.steer * 0.94;
+    const px = 265 * sin(angle),
+      py = -265 * cos(angle);
+    c.save();
+    c.translate(px, py);
+    c.scale(side, 1);
+    shape(
+      c,
+      gradient(c, 0, 0, 150, 0, "#1a202b", "#495365", "#161b22"),
+      -40,
+      40,
+      55,
+      8,
+      360,
+      440,
+      190,
+      440,
+    );
+    c.rotate(0.38 + s.steer * side * 0.45);
+    c.fillStyle = "#0e1219";
+    c.beginPath();
+    c.roundRect(-56, -57, 115, 152, 36);
+    c.fill();
+    c.fillStyle = gradient(c, -48, 0, 98, 0, "#252a31", "#424959", "#161922");
+    c.beginPath();
+    c.roundRect(-51, -53, 103, 139, 32);
+    c.fill();
+    for (let j = 0; j < 4; j++) {
+      c.fillStyle = "#11161c";
+      c.beginPath();
+      c.roundRect(-51 + j * 26, -58, 25, 55, 11);
+      c.fill();
+      c.fillStyle = "#333942";
+      c.beginPath();
+      c.roundRect(-48 + j * 26, -54, 19, 33, 8);
+      c.fill();
+    }
+    ellipse(c, -46, 9, 21, 40, "#111720");
+    shape(c, "#dbff24", -44, 8, 43, 27, 36, 42, -36, 26);
+    shape(c, "#dae1ea", -38, 30, 35, 46, 28, 53, -31, 40);
+    c.fillStyle = "#0f151d";
+    c.fillRect(-49, 66, 100, 24);
+    c.restore();
+  }
   c.restore();
 }
-function guide(s, ang) {
+function guide(s, ang, field) {
   let [a, b] = route[Math.min(s.gate, route.length - 1)],
     dist = hypot(a - s.x, b - s.z);
   let turn = atan2(a - s.x, b - s.z) - ang;
   turn = atan2(sin(turn), cos(turn));
   const x = clamp(w * 0.5 + turn * f, 46, w - 46);
   c.save();
-  c.translate(x, h * 0.325);
+  c.translate(x, x > w * 0.78 ? h * 0.36 : h * 0.245);
   c.fillStyle = "#101820ed";
   c.beginPath();
   c.roundRect(-36, -16, 72, 29, 5);
@@ -320,14 +393,24 @@ function guide(s, ang) {
   c.strokeStyle = "#ffffff77";
   c.stroke();
   ellipse(c, (a - 256) * 0.29, (256 - b) * 0.29, 8, 8, "#dcff26");
+  for (const r of field)
+    if (r.id && !r.end) {
+      ellipse(c, (r.x - 256) * 0.29, (256 - r.z) * 0.29, 5, 5, "#162031");
+      ellipse(c, (r.x - 256) * 0.29, (256 - r.z) * 0.29, 3.8, 3.8, r.color);
+    }
   c.translate((s.x - 256) * 0.29, (256 - s.z) * 0.29);
   c.rotate(s.yaw);
   shape(c, "white", 0, -14, 10, 9, 0, 5, -10, 9);
   c.restore();
 }
-export function render(s, look, pitch, ui) {
+export function render(field, look, pitch, ui, rear = false) {
+  const s = field[0];
+  if (rear) {
+    look = PI;
+    pitch = 0;
+  }
   const horizon = h * 0.465 + pitch * f + s.impact * 12 * sin(s.elapsed * 99);
-  landscape(s, s.yaw + look, horizon);
+  landscape(s, s.yaw + look, horizon, field);
   cockpit(s, look, horizon);
-  if (ui) guide(s, s.yaw + look);
+  if (ui && !rear) guide(s, s.yaw + look, field);
 }

@@ -1,8 +1,8 @@
 # Mower Rush
 
-Race a ride-on mower through Fox Ridge. Clear 13 gates in order before the 90-second countdown runs out. The 512 × 512 metre course has six ramps, off-road shortcuts, and enough hay bales to ruin a fast lap.
+A first-person mower race against five computer-controlled riders. Start sixth at Fox Ridge, race through all 13 gates in order and cross the finish first. The clock records your time without cutting the race short.
 
-![First-person view of the Fox Ridge starting straight](docs/race.jpg)
+![Five riders on the starting straight at Fox Ridge](docs/race.jpg)
 
 ## Play locally
 
@@ -14,9 +14,9 @@ cd 3d-game-
 npm start
 ```
 
-Open [localhost on port 3000](http://localhost:3000) in a desktop browser and click **Start Run**. Set the PORT environment variable to change the port. The server listens on all network interfaces.
+Open [localhost on port 3000](http://localhost:3000) in a desktop browser. Choose **Rookie**, **Sport** or **Expert** and click **Start Race**. Hold W during the countdown to launch on green. Set the PORT environment variable to change the port. The server listens on all network interfaces.
 
-## Drive
+## Controls
 
 | Input | Action |
 | --- | --- |
@@ -25,24 +25,31 @@ Open [localhost on port 3000](http://localhost:3000) in a desktop browser and cl
 | Arrow keys | Drive and steer |
 | Mouse | Look around independently of steering |
 | C | Face forward |
+| Space | Hold to check behind you |
 | Shift | Hold for boost |
-| R | Recover at the previous gate with a two-second penalty |
-| P / Escape | Pause and release the mouse |
-| Enter | Start, resume, or retry |
+| R | Recover at the previous gate with a two-second stop |
+| P / Escape | Pause, release the mouse and access Restart |
+| Enter | Start, resume or retry |
 
-If your browser blocks pointer lock, hold the mouse button and drag to look around. Your fastest finish is saved in local browser storage when available.
+If the browser blocks pointer lock, hold the mouse button and drag to look around. Your personal best for each difficulty is saved locally when browser storage is available.
 
-Follow the lime marker. Each gate restores 18 boost points. Hit a striped ramp head-on above 22 km/h for 22 more. Steering has less effect in the air. Save boost for straightaways and slow down before the sharp turns.
+## Racing tips
+
+- **Draft, then pass.** Follow a rider within 15 metres at more than 29 km/h. Watch for the draft indicator. Your boost recharges by 13 points per second in the slipstream. Pull alongside before boosting to avoid pushing your rival ahead.
+- **Plan your jumps.** Each gate gives 18 boost points. Hit one of six striped ramps head-on above 22 km/h for another 22. Steering is weaker in the air. Brake before tight turns.
+- **Read the field.** Match the rider's name and color to the leaderboard and minimap. The gate marker shows distance and direction. Drivers rank by gates cleared, then distance to the next gate. The results show the standings at your finish, including the last gate reached by riders still racing.
+- **Choose your pace.** Rookie drivers use lower cruising speeds. Sport drivers boost on longer straights. Experts react sooner and take shorter openings. Racing lines and launch timing vary each run.
 
 ## How it works
 
-- `public/race.js` defines the route, acceleration, steering, jumps, collision response, and timing.
-- `public/world.js` generates terrain textures, scenery, and collision obstacles from a fixed seed.
-- `public/render.js` projects the ground one horizontal scanline at a time on the CPU. Nearby texels are blended to smooth the track. The trees, gates, and buildings use depth-sorted camera-facing sprites. The terrain is flat and the cockpit is drawn in layers. This keeps the game light enough for software rendering, with visible simplifications when looking sideways.
-- `public/game.js` connects the physics, mouse, keyboard, Web Audio engine tone, and HUD.
+- `public/pack.js` controls the five local AI rivals. They steer toward a racing line, check for traffic ahead, pick a passing side, brake and use boost. All six mowers use the same physics at 90 updates per second. A close finish uses an interpolated crossing time.
+- `public/race.js` defines the 512 × 512 metre course, acceleration, steering, jumps, gate checks and obstacle collisions.
+- `public/rider.js` draws the riders and mowers from their relative angles. Driver lean, helmets, numbered jerseys, wheels and exhaust effects are drawn using Canvas 2D.
+- `public/world.js` generates terrain, obstacles and spectator animations. `public/render.js` projects the ground one scanline at a time on the CPU. Flat terrain and camera-facing scenery keep the workload low, with visible simplifications when looking sideways.
+- `public/game.js` handles controls, stereo engine sounds, race timing and the HUD.
 
-The game uses Canvas 2D and requires no WebGL, dedicated GPU, or external asset downloads. Browsers can still accelerate Canvas when available. Performance depends on CPU speed and browser settings.
+This is a single-player race with simulated opponents. It requires no dedicated GPU, WebGL or external asset downloads. Browsers may accelerate Canvas when available. Performance depends on CPU speed and browser settings.
 
 ## Test and package
 
-Run `npm test` for the driving simulation, boost, timeout, and recovery tests. Run `npm pack` to create a portable archive. Extract the archive and run `npm start` inside the extracted `package` directory.
+Run `npm test` for the driving, pack, drafting, recovery and finish-order tests. Run `npm pack` to build a portable archive. Extract it and run `npm start` inside the extracted `package` directory.

@@ -290,3 +290,120 @@ const ramp = surface(440, 95, (c) => {
     );
 });
 for (let r of ramps) add(r.x, r.z, ramp, 7.2, 1.2);
+
+// Spectator groups share cached poses. Animate their flags at a lower cadence
+// than the race so they add no per-frame geometry to the software renderer.
+const fans = Array.from({ length: 7 }, (_, i) =>
+  Array.from({ length: 4 }, (_, pose) =>
+    surface(120, 208, (c) => {
+      const skin = ["#ecaf78", "#b66c42", "#824637", "#ffd7ae"][i % 4];
+      const jersey = [
+        "#ee5440",
+        "#eff1ef",
+        "#0090bb",
+        "#eab630",
+        "#493799",
+        "#18b895",
+        "#fb8f35",
+      ][i];
+      const wave = Math.sin(pose * Math.PI * 0.5);
+      function stroke(col, width, ...points) {
+        c.strokeStyle = col;
+        c.lineWidth = width;
+        c.lineCap = "round";
+        c.beginPath();
+        for (let j = 0; j < points.length; j += 2)
+          c.lineTo(points[j], points[j + 1]);
+        c.stroke();
+      }
+      for (let sign of [-1, 1]) {
+        stroke("#242e46", 16, 55 + sign * 9, 132, 55 + sign * 15, 198);
+        stroke("#29292b", 11, 55 + sign * 15, 202, 55 + sign * 22, 202);
+        const hand = 55 + sign * (36 + wave * 9);
+        stroke(
+          skin,
+          10,
+          55 + sign * 19,
+          95,
+          55 + sign * 40,
+          77,
+          hand,
+          46 - sign * wave * 10,
+        );
+        ellipse(c, hand, 46 - sign * wave * 10, 6, 8, skin);
+        stroke(jersey, 17, 55 + sign * 16, 98, 55 + sign * 31, 83);
+      }
+      stroke(jersey, 44, 55, 122, 55, 91);
+      stroke("#ffffffaa", 7, 36, 109, 74, 109);
+      stroke(skin, 13, 55, 79, 55, 65);
+      ellipse(c, 55, 59, 16, 19, skin);
+      ellipse(c, 55, 49, 17, 10, "#37261e");
+      if (i % 2 === 0) {
+        ellipse(c, 55, 46, 18, 10, jersey);
+        stroke(jersey, 6, 39, 51, 76, 51);
+      }
+      if (i % 3 === 0) stroke("#182433", 6, 44, 59, 67, 59);
+      else for (let x of [49, 61]) ellipse(c, x, 60, 1.9, 2.8, "#28191d");
+      stroke("#72372b", 3, 51, 68, 55, 70, 59, 68);
+      if (i % 2 === 1) {
+        let pole = 91 + wave * 12;
+        stroke("#252b2d", 2, 91 + wave * 9, 50 - wave * 10, pole, 3);
+        for (let j = 0; j < 6; j++)
+          for (let l = 0; l < 4; l++) {
+            c.fillStyle = (j + l) % 2 ? "#151926" : "white";
+            c.fillRect(
+              pole - 36 + j * 6,
+              3 + l * 6 + Math.round(3 * wave * sin(j)),
+              6,
+              6,
+            );
+          }
+      }
+    }),
+  ),
+);
+const stand = surface(180, 100, (c) => {
+  c.fillStyle = "#303a47";
+  c.fillRect(0, 0, 180, 100);
+  c.fillStyle = "#171f2a";
+  c.fillRect(0, 13, 180, 87);
+  c.fillStyle = "#dfff27";
+  c.fillRect(0, 13, 180, 6);
+  for (let i = 0; i < 5; i++)
+    shape(
+      c,
+      "#576271",
+      i * 40,
+      29,
+      i * 40 + 20,
+      29,
+      i * 40 - 5,
+      90,
+      i * 40 - 25,
+      90,
+    );
+});
+for (const gate of [0, 2, 4, 6, 8, 10, 12]) {
+  const [x, z] = route[gate],
+    [a, b] = route[gate + 1];
+  const yaw = Math.atan2(a - x, b - z);
+  for (let i = 0; i < 16; i++) {
+    const d = 10 + Math.floor(i / 2) * 1.7,
+      side = (i % 2 ? 1 : -1) * 13;
+    const frames = fans[(i * 3 + gate) % 7];
+    const px = x + d * sin(yaw) + side * cos(yaw),
+      pz = z + d * cos(yaw) - side * sin(yaw);
+    if (gate === 0)
+      objects.push({ x: px, z: pz, w: 3.5, h: 1.75, image: stand });
+    if (distance(px, pz) > 10)
+      objects.push({
+        x: px,
+        z: pz,
+        w: 1.4,
+        h: 2.2 + random() * 0.32,
+        frames,
+        phase: i % 4,
+        lift: gate === 0 ? 1.68 : 0,
+      });
+  }
+}
